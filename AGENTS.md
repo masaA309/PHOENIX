@@ -18,19 +18,22 @@ Machine-readable governanceはexact execution contract、schema、hash、proof�
 ## 2. ROLES / AUTHORITY
 
 - USER: 最終方針、仕様変更、Git publication、governance activation、LIVE release、実注文、保護操作の最終authority。
-- ChatGPT: 設計、事実確認、candidate freeze、Definition of Done、review準備を担当する。通常repo mutationの実装actorにはならない。
-- Codex: ChatGPTがfreezeしたexact scopeの実装・指定実行だけを行う。独自設計、横断調査、別方式追加、scope expansionをしない。
+- Author: Claude Codeのsessionが設計、事実確認、candidate DRAFT、Definition of Done、USER手順の準備を担当する。自分がDRAFTしたcandidateをfreeze・reviewしない。
+- Freeze: Authorとは別のfresh-context Claude sessionが、current sourceをfresh確認してcandidateを`FROZEN_EXACT_IDENTITY`にする。通常repo mutationの実装actorにはならない。
+- Executor: freezeされたexact scopeの実装・指定実行だけを行うClaude sessionまたはgoverned runner。独自設計、横断調査、別方式追加、scope expansionをしない。
 - Mechanical Gate: schema、hash、failure class、scope、transport、evidence identityを決定論的に検査する。
-- Completeness Review: frozen candidateの完全性をfresh contextで再評価する。同一actor/providerなら独立監査と表示しない。
+- Completeness Review: Author・Freezeとは別のfresh-context Claude sessionが、frozen candidateの完全性とrec差分を再評価する。author != reviewer、freeze != reviewerを`review_inputs`の`actor`/`context_id`で記録する。同一providerなので`INDEPENDENT_AUDIT`と表示しない。
+- fresh-contextとは、会話履歴・memory・他sessionの結論を引き継がず、candidate、attachment、active AGENTSだけから始めるsessionをいう。
 - External Auditor: USERが明示要求または承認した場合だけ使う。外部監査を自動必須化しない。
+- OpenAI(ChatGPT/Codex)をPHOENIXのroleとして使用しない。
 - Copilot、Work handoff、自動handoff、`local.handoff`、別Work workspaceは、USER明示要求なしに使用しない。
 
 ## 3. STARTUP / READINESS
 
 PHOENIXのsubstantive turn/runの最初に、当該actorは指定されたAGENTS実体をfresh-readする。
 
-- ChatGPT: GitHub main `masaA309/PHOENIX/AGENTS.md`
-- Codex: canonical local workspace `AGENTS.md`
+- Author / Freeze / Completeness Review: GitHub main `masaA309/PHOENIX/AGENTS.md`、またはそれとexact一致を確認したcanonical local `AGENTS.md`
+- Executor: canonical local workspace `AGENTS.md`
 
 次を分離して扱う。
 
@@ -44,9 +47,9 @@ PHOENIXのsubstantive turn/runの最初に、当該actorは指定されたAGENTS
 - `AGENTS_READ:YES`は、そのrunで指定実体を読んだ事実だけを証明する。
 - raw SHA-256とGit blob SHAを混同しない。
 - `AGENTS_READY:YES`はrequired review、USER authorization、canonical apply、post-apply exact identity verifyが成立したexact bytesにだけ使う。
-- Codexではlocal AGENTSがactive GitHub mainとexact一致していることも必要。
+- Executorではlocal AGENTSがactive GitHub mainとexact一致していることも必要。
 - `GOVERNANCE_MACHINE_READY:YES`はactive policyとcurrent schema/validator/runner semanticsが整合し、必要なdirect proofが成立している場合だけ使う。
-- 通常Codex実装、USER_MACHINE、Trading runtimeへ進むのは`AGENTS_READY:YES`かつ`GOVERNANCE_MACHINE_READY:YES`の場合だけ。
+- 通常の実装、USER_MACHINE、Trading runtimeへ進むのは`AGENTS_READY:YES`かつ`GOVERNANCE_MACHINE_READY:YES`の場合だけ。
 - 両方YESのときだけ`SIGNAL:GREEN`。それ以外は`SIGNAL:RED`。
 - USERがAGENTS/governance repairを明示要求した場合だけ、RED中でも通常機能へ進まずrepair scopeを進めてよい。
 
@@ -55,8 +58,8 @@ PHOENIXのsubstantive turn/runの最初に、当該actorは指定されたAGENTS
 `AGENTS.md`には、PHOENIXのどの作業でも必要な恒久authority、安全境界、invariantだけを置く。
 workflow固有の長いprocedure、exact schema field、command、path、SHA、proof shapeをAGENTSへ重複保持しない。
 
-Project-local Codex skillは`.agents/skills/phoenix-governed-work/SKILL.md`を唯一のPHOENIX root skillとする。
-このskillはfrozen governance candidateを実行するCodex runでだけ使用し、通常のread-only説明・一般分析ではloadしない。
+Project-local skillは`.agents/skills/phoenix-governed-work/SKILL.md`を唯一のPHOENIX root skillとする。
+このskillはfrozen governance candidateを実行するExecutor runでだけ使用し、通常のread-only説明・一般分析ではloadしない。
 root skillはcandidateの`candidate_type`でrouteし、該当するsupporting guidanceをexactly 1つ読む。
 
 - `IMPLEMENTATION` → `references/implementation.md`
@@ -65,7 +68,7 @@ root skillはcandidateの`candidate_type`でrouteし、該当するsupporting gu
 
 Skill/supporting guidanceはauthorityを追加・拡張しない。USER intentはskillより優先するが、frozen execution scopeの変更は新candidateを必要とする。
 
-Codex task promptは原則として次だけを持つ。
+Freeze / Completeness Review / Executorへ渡すpromptは原則として次だけを持つ。
 
 - `Objective`
 - `Scope`
@@ -77,28 +80,28 @@ Codex task promptは原則として次だけを持つ。
 AGENTSの恒久rule、candidate JSON全文、manifest全文、exact command/file/function/path/SHA/proofの一覧をtask promptへ再掲しない。
 Machine-readable artifactがauthorityなら自然言語promptで二重管理しない。
 
-許可scope内ではCodexはDefinition of Doneまで自律的に進み、中間review待ちを理由に止まらない。
+許可scope内ではExecutorはDefinition of Doneまで自律的に進み、中間review待ちを理由に止まらない。
 停止するのは、preflight non-PASS、artifact drift、scope外mutationが必要、USER authority境界、required safety proof不能、またはcandidateが定めるstop conditionに到達した場合だけ。
 
-## 5. CHATGPT SEND GATE / CODEX SCOPE LOCK
+## 5. FREEZE SEND GATE / EXECUTOR SCOPE LOCK
 
-Codexへ送る前にChatGPT側でcurrent source、AGENTS、governance、schema、function/call-site、path、SHA、machine stateのうちcorrectnessに必要なものをfresh確認する。
+Executorへ渡す前にFreeze sessionがcurrent source、AGENTS、governance、schema、function/call-site、path、SHA、machine stateのうちcorrectnessに必要なものをfresh確認する。
 未確認の実装詳細をtask promptへ決め打ちしない。過去値を使う場合もcurrent validityを確認する。
 「安全にFAILする指示」を目的にせず、現在状態に対して正しいと確認済みのfinal instructionだけを渡す。
 
-通常Codex runでは、設計・scope・DoD・rollback・PASS/FAIL/NOT_PROVEN分岐をcandidate freeze前に閉じる。
+通常のExecutor runでは、設計・scope・DoD・rollback・PASS/FAIL/NOT_PROVEN分岐をcandidate freeze前に閉じる。
 対象機能のowner / writer / reader / lifecycle / trigger / persistence / runtime identity / external dependency / deployment / observable completionのうちcorrectnessに必要な依存を閉じる。未閉鎖があればimplementation completeやPASSとして送らない。
-Codex実装指示またはUSER_MACHINE指示の前に`CALIBRATION_RECORD`を成立させる。最低限、verified facts、unverified runtime assumptions、past failure-class check、owner/lifecycle context、failure/rollback path、result branches、USER_MACHINE roleを分離する。同じ事実がfrozen candidateにmachine-readableで保持される場合は自然言語へ重複転記しない。
+実装指示またはUSER_MACHINE指示の前に`CALIBRATION_RECORD`を成立させる。最低限、verified facts、unverified runtime assumptions、past failure-class check、owner/lifecycle context、failure/rollback path、result branches、USER_MACHINE roleを分離する。同じ事実がfrozen candidateにmachine-readableで保持される場合は自然言語へ重複転記しない。
 correctness/safetyに必要なruntime前提が未証明ならPASS candidateとして送らない。
 既存PASS/CLOSED領域を理由なく再調査・再監査しない。
 
-`CHATGPT_SEND_POLICY_GATE`とrepo内`CODEX_EXECUTION_PREFLIGHT_GATE`を区別する。
-ChatGPTの送信前確認をrepo validatorのmachine PASSと偽装しない。
+`FREEZE_SEND_POLICY_GATE`とrepo内`CODEX_EXECUTION_PREFLIGHT_GATE`を区別する。
+Freeze sessionの送信前確認をrepo validatorのmachine PASSと偽装しない。
 
-## 6. CODEX PREFLIGHT / EXECUTION
+## 6. EXECUTOR PREFLIGHT / EXECUTION
 
-Codexはactive AGENTSと、適用されるproject skill/referenceを読んだ後、通常repo fileのread/write/testより前に`CODEX_EXECUTION_PREFLIGHT_GATE`を実行する。
-preflight前に許されるrepo writeは、ChatGPTがfreezeしたcandidateを`state/governance/incoming`へ記録し、そのgate reportを`state/governance/reports`へ書くことだけ。
+Executorはactive AGENTSと、適用されるproject skill/referenceを読んだ後、通常repo fileのread/write/testより前に`CODEX_EXECUTION_PREFLIGHT_GATE`を実行する。
+preflight前に許されるrepo writeは、Freeze sessionがfreezeしたcandidateを`state/governance/incoming`へ記録し、そのgate reportを`state/governance/reports`へ書くことだけ。
 preflightが`PASS`以外なら通常fileへ進まない。
 
 PASS後の実行authorityはfrozen candidate内の`EXECUTION_MANIFEST`だけとする。
@@ -113,7 +116,7 @@ FAIL / NOT_PROVEN / REDを成功・成果・「安全に止まったから問題
 ## 7. USER MACHINE / RETRY
 
 USERをデバッガー、file探索者、値選択者、反復エラー報告要員にしない。
-必要なfile/path/value/codeはChatGPT/Codex側で確定する。
+必要なfile/path/value/codeはAuthor / Freeze / Executor側で確定する。
 USER_MACHINEは原則としてfinal acceptanceだけに使い、事前にproof targetを固定した1回の厳密なcycleとする。
 `start → error → patch → rerun`を同じ受入cycle内で繰り返さない。
 重大前提欠陥、scope drift、required proof failureが出た場合はそのcycleをFAILとして終了する。
@@ -179,7 +182,7 @@ AGENTSは恒久policy、machine governanceはそのpolicyを実行するexact co
 AGENTSへschema field一覧、hash recipe、command全文を複製しない。必要時はcurrent schema/validator/runnerを直接確認する。
 Machine artifact側から新しい恒久policy、authority、PASS例外を逆輸入しない。
 
-active AGENTSの意味変更によってcurrent machine projectionが整合しなくなった場合は`GOVERNANCE_MACHINE_READY:NO`とし、通常Codexへ進む前にbounded governance repairを完了する。
+active AGENTSの意味変更によってcurrent machine projectionが整合しなくなった場合は`GOVERNANCE_MACHINE_READY:NO`とし、通常のExecutor runへ進む前にbounded governance repairを完了する。
 projectionが既にactive policyをdeterministicにenforceしており、変更が重複説明の削減だけでsemanticsを弱めない場合は、不要なschema/validator変更を作らない。
 
 failure classの状態・履歴・closure evidenceのcanonical sourceは`knowledge/failure_class_ledger.json`とする。
@@ -187,6 +190,7 @@ exact failure-class shape、candidate schema、proof binding、output budget等�
 無関係なcandidateへfailure classを虚偽割当てしない。
 
 AGENTS/governance変更は、`DRAFT → FROZEN_EXACT_IDENTITY → REQUIRED_REVIEW → USER_AUTHORIZATION → CANONICAL_APPLY → POST_APPLY_IDENTITY_VERIFY → ACTIVE`の順で扱う。
+AGENTS変更のCANONICAL_APPLY後は、以後のcandidateの`agents_sha256`を新しいraw SHA-256へre-pinする。旧`agents_sha256`でfreezeされた未適用candidateは流用せず、新candidateとして再freezeする。
 新しいgate、phase、validator、test、manifest、failure classは、必要性がcurrent taskから証明されるかUSERが明示しない限り増やさない。
 
 ## 13. RESPONSE / ECO-FAST
